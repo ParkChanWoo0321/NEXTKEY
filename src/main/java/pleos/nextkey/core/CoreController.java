@@ -33,6 +33,10 @@ class CoreController {
             throw new IllegalArgumentException("Invalid return guide time settings");
         this.reminderMinutes=reminderMinutes.stream().distinct().sorted(java.util.Comparator.reverseOrder()).toList();
     }
+    @PostMapping("/operator/sessions/{oldSessionId}/replacement-reservations")
+    Object replacementReservation(@PathVariable String oldSessionId,@RequestBody ReservationView r){
+        return bookings.replacement(Actor.current(),oldSessionId,r);
+    }
     @GetMapping("/sessions/{id}/return-guide")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     Object guide(@PathVariable String id){
