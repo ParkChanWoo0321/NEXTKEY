@@ -1,0 +1,152 @@
+# 로컬 dev QR 인증·세션 조회 예제. README의 기본 로컬 설정에서 위에서부터 실행합니다.
+# 이 파일은 이용을 ACTIVE로 남깁니다. 종료·정리 요청은 포함하지 않습니다.
+# 모든 주행거리와 잔량은 DEV_SIMULATOR 가상 시연 값입니다.
+@api = http://127.0.0.1:8080/api
+@reservation = demo-reservation
+@customerPassword = {{$env.NEXTKEY_DEV_PASSWORD}}
+@devicePassword = {{$env.NEXTKEY_DEV_PASSWORD}}
+
+### 01 고객 로그인: 휴대폰 앱 역할을 HTTP Client로 호출
+# @no-log
+POST {{api}}/auth/token
+Content-Type: application/json
+
+{"username":"demo-customer","password":"{{customerPassword}}"}
+
+> {%
+ client.assert(response.status === 200 && response.body.role === "CUSTOMER", "Customer login failed");
+ client.global.set("nkCustomer", response.body.token);
+%}
+
+### 02 차량 장치 로그인
+# @no-log
+POST {{api}}/auth/token
+Content-Type: application/json
+
+{"username":"demo-car","password":"{{devicePassword}}"}
+
+> {%
+ client.assert(response.status === 200 && response.body.role === "VEHICLE", "Device login failed");
+ client.global.set("nkDevice", response.body.token);
+%}
+
+### 03 본인 예약과 차량 확인
+# @no-log
+GET {{api}}/reservations/{{reservation}}
+Authorization: Bearer {{nkCustomer}}
+
+> {%
+ client.assert(response.status === 200 && response.body.vehicleId === "demo-car", "Reservation lookup failed");
+%}
+
+### 04 차량에서 일회용 QR 발급. 발급 후 60초 이내에 05 실행
+# @no-log
+POST {{api}}/vehicle/challenges
+Authorization: Bearer {{nkDevice}}
+Content-Type: application/json
+
+{
+  "method":"QR",
+  "snapshot":{
+    "odometer":{"value":32230,"unit":"km","source":"DEV_SIMULATOR","collectedAt":"{{$isoTimestamp}}","status":"VALID"},
+    "battery":{"value":78,"unit":"%","source":"DEV_SIMULATOR","collectedAt":"{{$isoTimestamp}}","status":"VALID"}
+  }
+}
+
+> {%
+ client.assert(response.status === 200 && response.body.qrToken, "QR issue failed");
+ client.global.set("nkChallenge", response.body.id);
+ client.global.set("nkQr", response.body.qrToken);
+ client.global.set("nkPoll", response.body.pollSecret);
+%}
+
+### 05 고객이 QR과 본인 예약을 연결
+# @no-log
+POST {{api}}/auth/challenges/{{nkChallenge}}/qr
+Authorization: Bearer {{nkCustomer}}
+Content-Type: application/json
+
+{"qrToken":"{{nkQr}}","reservationId":"{{reservation}}"}
+
+> {%
+ client.assert(response.status === 200 && response.body.state === "SECOND_FACTOR_REQUIRED", "QR binding failed");
+ client.global.clear("nkQr");
+%}
+
+### 06 고객의 추가 인증. 서버 검증 성공 즉시 이용 ACTIVE
+# @no-log
+POST {{api}}/auth/challenges/{{nkChallenge}}/verify
+Authorization: Bearer {{nkCustomer}}
+Content-Type: application/json
+
+{"code":"{{$env.NEXTKEY_DEV_OTP}}"}
+
+> {%
+ client.assert(response.status === 200 && response.body.state === "ACTIVE", "Second factor verification failed");
+ client.global.set("nkVerifiedSession", response.body.sessionId);
+%}
+
+### 07 차량이 SESSION 토큰 수령. 06 성공 후 60초 이내 실행
+# @no-log
+POST {{api}}/auth/challenges/{{nkChallenge}}/claim
+Authorization: Bearer {{nkDevice}}
+Content-Type: application/json
+
+{"pollSecret":"{{nkPoll}}"}
+
+> {%
+ client.assert(response.status === 200 && response.body.sessionId === client.global.get("nkVerifiedSession"), "Session claim failed");
+ client.global.set("nkSessionId", response.body.sessionId);
+ client.global.set("nkSessionToken", response.body.token);
+ client.global.clear("nkPoll");
+ client.global.clear("nkChallenge");
+%}
+
+### 08 실제 이용 시작 시각·예약·차량 식별 정보
+# @no-log
+GET {{api}}/sessions/{{nkSessionId}}/state
+Authorization: Bearer {{nkSessionToken}}
+
+> {%
+ client.assert(response.status === 200 && response.body.startedAt && response.body.state === "ACTIVE", "Active session state missing");
+ client.assert(response.body.sessionId === client.global.get("nkSessionId"), "Wrong session");
+%}
+
+### 09 SESSION 자격으로 기존 이용 복구
+# @no-log
+GET {{api}}/vehicle/recovery
+Authorization: Bearer {{nkSessionToken}}
+
+> {%
+ client.assert(response.status === 200 && response.body.sessionId === client.global.get("nkSessionId"), "Session recovery failed");
+ client.assert(response.body.requiresAuthentication === false, "Unexpected reauthentication requirement");
+%}
+
+### 10 일반 VEHICLE 자격의 복구 응답은 개인 식별 정보를 제한
+# @no-log
+GET {{api}}/vehicle/recovery
+Authorization: Bearer {{nkDevice}}
+
+> {%
+ client.assert(response.status === 200 && response.body.requiresAuthentication === true, "Device recovery must require authentication");
+ client.assert(!("sessionId" in response.body), "Device recovery exposed a session identifier");
+%}
+
+### 11 남은 시간·반납 장소·수신된 잔량. 좌표가 없으면 UNKNOWN
+# @no-log
+GET {{api}}/sessions/{{nkSessionId}}/return-guide
+Authorization: Bearer {{nkSessionToken}}
+
+> {%
+ client.assert(response.status === 200 && response.body.sessionId === client.global.get("nkSessionId"), "Return guide failed");
+ client.assert(response.body.asOf && response.body.confirmedEndAt, "Return guide times missing");
+%}
+
+### 12 인수 전 제보 요약. 자료 없음은 무손상이 아닌 UNAVAILABLE
+# @no-log
+GET {{api}}/sessions/{{nkSessionId}}/damage/vehicle?view=handover
+Authorization: Bearer {{nkSessionToken}}
+
+> {%
+ client.assert(response.status === 200 && Array.isArray(response.body.records), "Handover summary failed");
+%}
