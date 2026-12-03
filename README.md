@@ -4,6 +4,8 @@ NEXTKEY는 휴대폰에서 예약한 렌터카와 Pleos 차량 앱을 연결하�
 
 [로컬 검증 스크립트](scripts/README.md) · [로컬 QR 인증·세션 조회 요청](http/nextkey.http) · [환경변수 예시](.env.example)
 
+API 문서: [예약·인증](docs/core.md) · [차량 기록·설정·제보](docs/records.md) · [종료·계약·보고서](docs/lifecycle.md) · [요구사항 대응표](docs/coverage.md)
+
 Cloud Run·Cloud SQL 개발 환경은 2026년 11월 24일 API 서비스 삭제, DB 중지와 프로젝트 결제 연결 해제로 종료했다. 아래 실행·호출 예시는 로컬 서버를 기준으로 한다.
 
 ## 백엔드에서 다룬 문제
