@@ -22,10 +22,7 @@
 
 ## 서비스 화면
 
-| 인수 · 인증 | 이용 중 · 반납 안내 | 이용 종료 · 차내 정리 |
-| :---: | :---: | :---: |
-| <br><br> | <br><br> | <br><br> |
-
+<img width="1165" height="656" alt="image" src="https://github.com/user-attachments/assets/4b07b6a6-6b5e-4e34-8a57-244eb777e3aa" />
 <!-- 화면 파일을 추가한 뒤 위 빈 셀에 순서대로 삽입합니다.
 ![인수·인증 화면](docs/assets/screen-pickup.png)
 ![이용 중·반납 안내 화면](docs/assets/screen-active.png)
