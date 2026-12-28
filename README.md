@@ -1,8 +1,6 @@
-<!-- 로고 자리. 파일을 추가한 뒤 아래 img가 표시되도록 주석을 해제합니다.
 <p align="center">
-  <img src="docs/assets/nextkey-logo.png" alt="NEXTKEY 로고" width="128">
+  <img src="docs/assets/nextkey-logo.png" alt="NEXTKEY 로고" width="112">
 </p>
--->
 
 <h1 align="center">NEXTKEY</h1>
 
